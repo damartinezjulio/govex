@@ -36,6 +36,7 @@ func TestDocumentFormatting(t *testing.T) {
 		fail                  bool
 	}{
 		{"goxEdit", "App.gox", gox, "", false},
+		{"beforeState", "Counter.gox", "mod app\ncomponent Counter() {\n    x:=1+2\n    state count = 0\n    return <div>{x}</div>\n}\n", "", false},
 		{"bufferBeatsDisk", "Buf.gox", gox, ok, false},
 		{"diskFallback", "Disk.gox", "", gox, false},
 		{"noop", "Ok.gox", ok, "", false},

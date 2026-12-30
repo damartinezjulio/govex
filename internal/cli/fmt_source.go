@@ -43,18 +43,15 @@ func FormatGoX(path, src string) (string, error) {
 	for _, routes := range file.Routes {
 		f.config(routes.Start, routes.End, 0)
 	}
+	for _, decl := range file.GoDecls {
+		f.indent(decl.Start, 0)
+		if err := f.plainGo(decl.Start, decl.Start+len(decl.Code), 0); err != nil {
+			return "", fmt.Errorf("%s:%d: format Go declaration: %w", path, decl.Line, err)
+		}
+	}
 	for _, comp := range file.Components {
-		start, end := comp.PlainGoStart, comp.PlainGoEnd
-		// Leave indentation before the return token to the view formatter.
-		block := strings.TrimRight(src[start:end], " \t")
-		if strings.TrimSpace(block) != "" {
-			goCode, err := format.Source([]byte(block))
-			if err != nil {
-				return "", fmt.Errorf("%s: format Go in component %s: %w", path, comp.Name, err)
-			}
-			if string(goCode) != block {
-				f.edits = append(f.edits, formatEdit{start, start + len(block), string(goCode)})
-			}
+		if err := f.componentGo(comp); err != nil {
+			return "", fmt.Errorf("%s: format Go in component %s: %w", path, comp.Name, err)
 		}
 		for _, early := range comp.EarlyReturns {
 			f.view(early.Return, early.View)
@@ -62,6 +59,99 @@ func FormatGoX(path, src string) (string, error) {
 		f.view(comp.Return, comp.View)
 	}
 	return f.result(), nil
+}
+
+func (f *formatter) componentGo(comp *parser.Component) error {
+	start := comp.PlainGoStart
+	for _, decl := range comp.ReactiveDecls {
+		if err := f.plainGo(start, decl.Start, 1); err != nil {
+			return err
+		}
+		f.indent(decl.Start, 1)
+		// Keep trailing comments on the declaration's line.
+		start = decl.End
+		if i := strings.IndexByte(f.src[start:comp.PlainGoEnd], '\n'); i >= 0 {
+			start += i
+		}
+	}
+	if err := f.plainGo(start, comp.PlainGoEnd, 1); err != nil {
+		return err
+	}
+
+	// After the first embedded directive or early JSX return, the
+	// remaining code isn't a standalone Go fragment. Only expand tabs.
+	if comp.PlainGoEnd < comp.Return.Start {
+		views := map[int]bool{comp.Return.Start: true}
+		for _, early := range comp.EarlyReturns {
+			views[early.Return.Start] = true
+		}
+		for _, pos := range comp.BodyTabs {
+			if pos < comp.PlainGoEnd || pos >= comp.Return.Start {
+				continue
+			}
+			end := len(f.src) - len(strings.TrimLeft(f.src[pos:], " \t"))
+			if !views[end] { // view owns the indentation of JSX returns.
+				padding := strings.ReplaceAll(f.src[pos:end], "\t", "    ")
+				f.edits = append(f.edits, formatEdit{pos, end, padding})
+			}
+		}
+	}
+	return nil
+}
+
+// plainGo formats a contiguous Go fragment. Keep blank lines and the
+// indentation of the next GoX token outside the edit.
+func (f *formatter) plainGo(start, end, depth int) error {
+	block := strings.TrimRight(f.src[start:end], " \t\r\n")
+	if block == "" {
+		return nil
+	}
+	// The next declaration or JSX return may be on the same line.
+	// Keep its separator outside the fragment, since gofmt drops it.
+	block = strings.TrimSuffix(block, ";")
+	end = start + len(block)
+	code := strings.TrimLeft(block, " \t\r\n")
+	leading := block[:len(block)-len(code)]
+	if i := strings.LastIndexByte(leading, '\n'); i >= 0 {
+		start += i + 1
+	} else if depth > 0 {
+		// Inline statement on the same line as the opening brace.
+		start += len(leading)
+		depth = 0
+	}
+	formatted, err := format.Source([]byte(strings.Repeat("\t", depth) + code))
+	if err != nil {
+		return err
+	}
+	text := expandGoIndent(string(formatted))
+	if text != f.src[start:end] {
+		f.edits = append(f.edits, formatEdit{start, end, text})
+	}
+	return nil
+}
+
+// Expand only leading tabs outside literals and comments. In particular,
+// whitespace inside a multiline raw string is part of its value.
+func expandGoIndent(code string) string {
+	var s scanner.Scanner
+	s.Init(strings.NewReader(code))
+	s.Whitespace &^= 1 << '\t'
+	var b strings.Builder
+	pos := 0
+	for tok := s.Scan(); tok != scanner.EOF; tok = s.Scan() {
+		if tok != '\t' || s.Position.Column != 1 {
+			continue
+		}
+		b.WriteString(code[pos:s.Position.Offset])
+		b.WriteString("    ")
+		for s.Peek() == '\t' {
+			s.Next()
+			b.WriteString("    ")
+		}
+		pos = s.Pos().Offset
+	}
+	b.WriteString(code[pos:])
+	return b.String()
 }
 
 func (f *formatter) goxImport(imp parser.GoxImport) {

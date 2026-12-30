@@ -152,15 +152,20 @@ func (p *parser) parseComponentBody(comp *Component) error {
 			comp.PlainGoEnd = end
 		}
 	}
-	resumePlainGo := func() {
+	recordReactiveDecl := func(start int) {
 		if comp.PlainGoEnd == 0 {
-			comp.PlainGoStart = p.pos
+			comp.ReactiveDecls = append(comp.ReactiveDecls, SourceRange{Start: start, End: p.pos})
 			lastTopLevelLineEnd = p.pos
 		}
 	}
 
 	for !p.eof() {
 		ch := p.peek()
+		// The loop consumes literals, directives and JSX atomically. Only
+		// indentation seen here is safe to change in mixed Go/GoX blocks.
+		if ch == '\t' && p.src[p.pos-1] == '\n' {
+			comp.BodyTabs = append(comp.BodyTabs, p.pos)
+		}
 		if comp.PlainGoEnd == 0 && ch == '\n' && depth == 0 {
 			lastTopLevelLineEnd = p.pos + 1
 		}
@@ -265,7 +270,7 @@ func (p *parser) parseComponentBody(comp *Component) error {
 					return err
 				}
 				comp.States = append(comp.States, st)
-				resumePlainGo()
+				recordReactiveDecl(wordStart)
 				for i := startLine; i < p.line; i++ {
 					goBuf.WriteByte('\n')
 				}
@@ -291,7 +296,7 @@ func (p *parser) parseComponentBody(comp *Component) error {
 					}
 					comp.Derived = append(comp.Derived, d)
 				}
-				resumePlainGo()
+				recordReactiveDecl(wordStart)
 				for i := startLine; i < p.line; i++ {
 					goBuf.WriteByte('\n')
 				}
@@ -307,7 +312,7 @@ func (p *parser) parseComponentBody(comp *Component) error {
 					return err
 				}
 				comp.Flows = append(comp.Flows, fl)
-				resumePlainGo()
+				recordReactiveDecl(wordStart)
 				for i := startLine; i < p.line; i++ {
 					goBuf.WriteByte('\n')
 				}

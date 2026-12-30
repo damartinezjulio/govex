@@ -43,12 +43,7 @@ export component Footer() {
 		`count==0`, `count == 0`,
 		`label="ready"`, `label = "ready"`,
 		`text:="footer"`, `text := "footer"`,
-		"\treturn", "    return",
-		"\t\t<main>", "        <main>",
-		"\t\t\t<!--", "            <!--",
-		"\t\t\t<button", "            <button",
-		"\t\t</main>", "        </main>",
-		"\t)\n", "    )\n",
+		"\t", "    ",
 	).Replace(input)
 	path := filepath.Join(t.TempDir(), "App.gox")
 	if err := os.WriteFile(path, []byte(input), 0o644); err != nil {
@@ -194,6 +189,76 @@ export component App() {
     )
 }
 `,
+		},
+		{
+			name: "Counter.gox",
+			input: `mod pages
+
+const step=2
+type CounterState struct{
+	value int
+}
+var initial=CounterState{value:1}
+func next(n int)int{
+return n+step
+}
+
+export component Counter() {
+	x:=1+2
+	state count = 0 // keep this inline
+y:=x+1
+ derived double = count * 2
+	z:=y+1
+	flow tasks = store.Tasks
+	if z>0{
+z=next(z)
+}
+return (
+<div>{z}</div>
+)
+}
+`,
+			want: `mod pages
+
+const step = 2
+type CounterState struct {
+    value int
+}
+var initial = CounterState{value: 1}
+func next(n int) int {
+    return n + step
+}
+
+export component Counter() {
+    x := 1 + 2
+    state count = 0 // keep this inline
+    y := x + 1
+    derived double = count * 2
+    z := y + 1
+    flow tasks = store.Tasks
+    if z > 0 {
+        z = next(z)
+    }
+    return (
+        <div>{z}</div>
+    )
+}
+`,
+		},
+		{
+			name:  "Literal.gox",
+			input: "mod app\ncomponent App() {\nmsg:=`hello\n\tworld`\nreturn <p>{msg}</p>\n}\n",
+			want:  "mod app\ncomponent App() {\n    msg := `hello\n\tworld`\n    return <p>{msg}</p>\n}\n",
+		},
+		{
+			name:  "Inline.gox",
+			input: "mod app\nvar a=1; var b=2\ncomponent Inline() { x:=1; return <p>{x}</p> }\n",
+			want:  "mod app\nvar a = 1; var b = 2\ncomponent Inline() { x := 1; return <p>{x}</p> }\n",
+		},
+		{
+			name:  "Mixed.gox",
+			input: "mod app\ncomponent App() {\n\tif ready {\n\t\treturn <b />\n\t}\n\tmsg := `a\n\tb`\n\treturn <p>{msg}</p>\n}\n",
+			want:  "mod app\ncomponent App() {\n    if ready {\n        return <b />\n    }\n    msg := `a\n\tb`\n    return <p>{msg}</p>\n}\n",
 		},
 		{
 			name: "EarlyReturn.gox",

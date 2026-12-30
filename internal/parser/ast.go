@@ -71,8 +71,9 @@ type RouteEntry struct {
 // GoDecl represents a top-level reusable Go declaration (type, const, var, func)
 // placed outside components and after imports.
 type GoDecl struct {
-	Code string
-	Line int
+	Start int // Byte offset of Code in the original source.
+	Code  string
+	Line  int
 }
 
 // StyleBlock represents a `@style(...)` CSS block.
@@ -131,10 +132,18 @@ type Component struct {
 	EarlyReturns []EarlyReturn
 	GoLogic      string // Raw Go logic (excluding top-level state/derived decls and final return view)
 	GoLogicLine  int    // 1-based starting line of GoLogic in source
-	PlainGoStart int    // Byte offset of the start of the plain Go region.
+	PlainGoStart int    // Byte offset of the start of the component body.
 	PlainGoEnd   int    // Byte offset immediately after the plain Go region.
 	View         Node   // The main returned HTML/JSX root node
 	Line         int
+
+	ReactiveDecls []SourceRange // state, derived and flow declarations in source order.
+	BodyTabs      []int         // Line-leading tabs outside literals, directives and JSX.
+}
+
+// SourceRange is a half-open interval of byte offsets in the original source.
+type SourceRange struct {
+	Start, End int
 }
 
 // Param represents a component parameter like `projectID int` or `size int = 24`.

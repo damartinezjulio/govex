@@ -287,7 +287,7 @@ func TestCliFmt(t *testing.T) {
 	const input = "mod app\n\nexport component App() {\n\tlabel:=\"hello\"\n\treturn <main>{label}</main>\n}\n"
 	want := strings.NewReplacer(
 		`label:="hello"`, `label := "hello"`,
-		"\treturn", "    return",
+		"\t", "    ",
 	).Replace(input)
 	root := t.TempDir()
 	app := filepath.Join(root, "App.gox")

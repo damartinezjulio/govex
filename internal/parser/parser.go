@@ -280,7 +280,8 @@ func (p *parser) parseGoDecl(kw string) (GoDecl, error) {
 	}
 
 	return GoDecl{
-		Code: strings.TrimSpace(p.src[startPos:p.pos]),
-		Line: startLine,
+		Start: startPos,
+		Code:  strings.TrimSpace(p.src[startPos:p.pos]),
+		Line:  startLine,
 	}, nil
 }
