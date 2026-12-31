@@ -8,7 +8,8 @@
   const isStatic = root.hasAttribute("data-gox-static"); // Exported page without a server
   const isDev = root.getAttribute("data-gox-dev") === "1";
   const transitionMode = root.getAttribute("data-gox-transitions") || "none";
-  const transitionsEnabled = transitionMode === "fade" || transitionMode === "slide";
+  const hasTransitionPreset = transitionMode === "fade" || transitionMode === "slide";
+  const transitionsEnabled = hasTransitionPreset || transitionMode === "custom";
   let trackViewport = root.getAttribute("data-gox-viewport") === "1";
   let lastSentVP = "";
   let vpTimer = null;
@@ -713,7 +714,7 @@
             }
           } else {
             applyPatch();
-            if (typeof root.animate === "function") {
+            if (hasTransitionPreset && typeof root.animate === "function") {
               const frames =
                 transitionMode === "slide"
                   ? [
